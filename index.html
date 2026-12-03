@@ -377,6 +377,17 @@
     </div>
   </div>
 
+  <!-- MODALE 4 : ZOOM PHOTO (LIGHTBOX) -->
+  <div id="lightbox-modal" onclick="closeLightbox()" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm hidden items-center justify-center p-4 z-50 cursor-zoom-out">
+    <div onclick="event.stopPropagation()" class="relative max-w-4xl w-full flex flex-col items-center space-y-3 cursor-default">
+      <button onclick="closeLightbox()" aria-label="Fermer"
+        class="self-end w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white text-xl font-bold flex items-center justify-center transition cursor-pointer">
+        &times;
+      </button>
+      <img id="lightbox-img" src="" alt="Aperçu agrandi" class="max-h-[78vh] w-auto max-w-full rounded-2xl shadow-2xl object-contain" />
+      <p id="lightbox-caption" class="text-white/90 text-sm font-semibold text-center px-4"></p>
+    </div>
+  </div>
   <!-- LOGIQUE SUPABASE -->
   <script>
     // =========================================================================
@@ -851,12 +862,15 @@
 
         return `
           <div class="bg-white rounded-3xl border ${isParticipating ? 'border-emerald-300 ring-2 ring-emerald-500/10' : 'border-slate-200'} overflow-hidden shadow-xs hover:shadow-md transition flex flex-col">
-            <div class="relative h-40 bg-slate-200">
-              <img src="${escapeHtml(coverImg)}" class="w-full h-full object-cover" />
+            <div onclick="openLightbox('${escapeHtml(coverImg)}', '${escapeHtml(run.title).replace(/'/g, "\\'")}')"
+                 class="relative h-40 bg-slate-200 overflow-hidden cursor-zoom-in group">
+              <img src="${escapeHtml(coverImg)}" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
               <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 max-w-[85%]">
                 ${typeBadgeHtml}
                 <span class="bg-white/95 text-slate-900 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shadow-xs">${dateBadgeText}</span>
               </div>
+              ${isParticipating ? `<div class="absolute bottom-3 left-3 bg-emerald-600 text-white text-[11px] font-extrabold px-3 py-1 rounded-full">✓ Tu participes</div>` : ''}
+            </div>
               ${isParticipating ? `<div class="absolute bottom-3 left-3 bg-emerald-600 text-white text-[11px] font-extrabold px-3 py-1 rounded-full">✓ Tu participes</div>` : ''}
             </div>
             <div class="p-5 flex-1 flex flex-col justify-between space-y-4">
@@ -1172,7 +1186,7 @@
       await loadPolls();
     });
 
-    // 7. MUR DES EXPLOITS & DOSSIERS (PHOTOS COMPRESSÉES)
+   // 7. MUR DES EXPLOITS & DOSSIERS (PHOTOS COMPRESSÉES + ZOOM)
     async function loadPhotos() {
       const { data: photos } = await supabaseClient.from('photos').select('*').order('created_at', { ascending: false }).limit(8);
       const grid = document.getElementById('photos-grid');
@@ -1185,15 +1199,20 @@
       grid.innerHTML = photos.map(photo => {
         const author = allProfiles[photo.user_id] || { full_name: 'Coureur' };
         const canDelete = currentProfile && (currentProfile.role === 'admin' || photo.user_id === currentUser?.id);
+        const safeCaption = escapeHtml(photo.caption);
 
         return `
           <div class="bg-slate-50 rounded-2xl border border-slate-200/80 overflow-hidden flex flex-col justify-between group">
-            <div class="relative h-44 bg-slate-200">
-              <img src="${photo.image_data}" class="w-full h-full object-cover" />
-              ${canDelete ? `<button onclick="deletePhoto('${photo.id}')" class="absolute top-2 right-2 bg-slate-900/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full opacity-0 group-hover:opacity-100 transition cursor-pointer">Supprimer</button>` : ''}
+            <div onclick="openLightbox(this.querySelector('img').src, '${safeCaption.replace(/'/g, "\\'")}')"
+                 class="relative h-44 bg-slate-200 overflow-hidden cursor-zoom-in">
+              <img src="${photo.image_data}" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110" />
+              <span class="absolute bottom-2 right-2 bg-slate-900/65 text-white text-[10px] font-bold px-2 py-0.5 rounded-full pointer-events-none">
+                🔍 Zoom
+              </span>
+              ${canDelete ? `<button onclick="event.stopPropagation(); deletePhoto('${photo.id}')" class="absolute top-2 right-2 bg-slate-900/75 hover:bg-red-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full transition cursor-pointer">Supprimer</button>` : ''}
             </div>
             <div class="p-3.5 space-y-2">
-              <p class="text-xs font-semibold text-slate-800 leading-snug">« ${escapeHtml(photo.caption)} »</p>
+              <p class="text-xs font-semibold text-slate-800 leading-snug">« ${safeCaption} »</p>
               <div class="flex items-center justify-between pt-1 border-t border-slate-200/60">
                 <span class="text-[11px] text-slate-500 font-medium">${escapeHtml(author.full_name.split(' ')[0])}</span>
                 <button onclick="likePhoto('${photo.id}', ${photo.likes || 0})" class="text-xs font-bold bg-white hover:bg-orange-50 border border-slate-200 px-2.5 py-1 rounded-full transition cursor-pointer">
@@ -1204,6 +1223,27 @@
           </div>`;
       }).join('');
     }
+
+    function openLightbox(src, caption = '') {
+      const modal = document.getElementById('lightbox-modal');
+      document.getElementById('lightbox-img').src = src;
+      const capEl = document.getElementById('lightbox-caption');
+      capEl.textContent = caption ? `« ${caption} »` : '';
+      capEl.classList.toggle('hidden', !caption);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeLightbox() {
+      const modal = document.getElementById('lightbox-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.getElementById('lightbox-img').src = '';
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
 
     function compressImage(file) {
       return new Promise((resolve) => {
